@@ -10,7 +10,10 @@ from .datapacks import DatapackMerge, ensure_datapack_merge
 from .java import JavaRuntime, probe_version, resolve_java
 from .jar import JarInfo, classpath, extract_bundler, inspect_jar
 from .manifest import Manifest, check_pack_layout, load_manifest, reconcile
+from .mappings import MappingsSource, ensure_mappings, load_mappings
+from .remap import remap_jar
 from .reports import ReportsSource, ensure_reports
+from .runtime import DumpResult, ensure_dump, program_available
 from .source import SourceTree, ensure_source, find_source_path, find_source_paths
 from .structures import StructuresSource, ensure_structures
 
@@ -18,9 +21,11 @@ __all__ = [
     "DataSource",
     "DatagenResult",
     "DatapackMerge",
+    "DumpResult",
     "JarInfo",
     "JavaRuntime",
     "Manifest",
+    "MappingsSource",
     "ReportsSource",
     "SourceTree",
     "StructuresSource",
@@ -28,6 +33,8 @@ __all__ = [
     "classpath",
     "ensure_data",
     "ensure_datapack_merge",
+    "ensure_dump",
+    "ensure_mappings",
     "ensure_reports",
     "ensure_source",
     "ensure_structures",
@@ -36,8 +43,11 @@ __all__ = [
     "find_source_paths",
     "inspect_jar",
     "load_manifest",
+    "load_mappings",
     "probe_version",
+    "program_available",
     "reconcile",
+    "remap_jar",
     "resolve_java",
     "run_datagen",
 ]

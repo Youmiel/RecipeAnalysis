@@ -14,3 +14,12 @@ def sha256_file(path: Path) -> str:
         while chunk := fh.read(_CHUNK):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def sha1_file(path: Path) -> str:
+    """官方映射清单给出的校验值是 SHA1。"""
+    digest = hashlib.sha1()
+    with path.open("rb") as fh:
+        while chunk := fh.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
