@@ -59,6 +59,16 @@ class WorldgenCrosscheckTest(unittest.TestCase):
         _crosscheck(datapack, reports, profile)
         self.assertEqual(profile.unresolved, [], "归一后应完全一致")
 
+    def test_same_subdir_name_on_both_sides_is_not_an_anomaly(self) -> None:
+        """1.18.2 两侧都叫 `configured_feature`：名字相同就不该报「没有同名子目录」。"""
+        profile = Profile(label="t", content_commit="x")
+        datapack = [("minecraft", "configured_feature", {"ore_diamond"})]
+        reports = [("configured_feature", {"ore_diamond"})]
+        _crosscheck(datapack, reports, profile)
+        self.assertEqual(profile.unresolved, [])
+        self.assertFalse(any("没有同名子目录" in n for n in profile.notes), profile.notes)
+        self.assertTrue(any("对账通过" in n for n in profile.notes))
+
     def test_reports_subdir_without_counterpart_is_noted(self) -> None:
         profile = Profile(label="t", content_commit="x")
         datapack = [("minecraft", "feature", {"ore_diamond"})]

@@ -188,6 +188,15 @@ class ReportsWorldgenBaseTest(_MergeBase):
         )
         self.assertEqual(result.overrides, 1, "overriding a vanilla file counts as an override")
 
+    def test_worldgen_content_change_invalidates_the_cache(self) -> None:
+        """基底世界生成只有内容变了才失效：文件数不变也得重建。"""
+        self.add_pack("bingo")
+        first = self.merge_with_reports("bingo")
+        _write_json(self.reports / "biome" / "plains.json", {"features": ["minecraft:oak"]})
+        second = self.merge_with_reports("bingo")
+        self.assertNotEqual(first.key, second.key, "基底内容变了，缓存键必须跟着变")
+        self.assertFalse(second.cache_hit)
+
     def test_without_packs_nothing_is_merged(self) -> None:
         result = self.merge_with_reports()
         self.assertEqual(result.mode, MODE_IDENTITY)

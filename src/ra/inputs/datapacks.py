@@ -747,6 +747,18 @@ def _base_rels(base_data_root: Path) -> frozenset[str]:
     )
 
 
+def _digest_tree(root: Path) -> str:
+    """目录树的内容摘要，口径与 `_digest_files` 一致：按相对路径排序，喂路径与内容哈希。"""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(sha256_file(path).encode("ascii"))
+    return digest.hexdigest()
+
+
 def _plan_base(base_data_root: Path, filters: list[FilterRule]) -> list[str]:
     """基底里被任意外来包的 filter 命中的文件，返回相对数据根的路径。
 
@@ -876,7 +888,7 @@ def ensure_datapack_merge(
     key = {
         "merge_schema": MERGE_SCHEMA,
         "base": base_digest,
-        "base_worldgen": len(worldgen_rels),
+        "base_worldgen": _digest_tree(base_worldgen) if worldgen_rels else None,
         "packs": [{"name": pack.name, "kind": pack.kind, "digest": pack.digest} for pack in packs],
     }
     key_digest = _dumps(key)

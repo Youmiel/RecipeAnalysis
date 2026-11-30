@@ -105,7 +105,11 @@ class PlaceSource(Idiom):
                 "物品名全部退回字段名小写，需由对账确认"
             )
         for java in index.files.values():
-            if java.stem != "Items" and "Items.registerBlock" not in java.text and "Items.registerItem" not in java.text:
+            if (
+                java.stem != "Items"
+                and "Items.registerBlock" not in java.text
+                and "Items.registerItem" not in java.text
+            ):
                 continue
             self._file(java, constants, result)
         return result

@@ -8,8 +8,9 @@
 | 26.3 | 17 个子目录 | 不存在（`--reports` 只导出 `biome_parameters`） |
 | 1.18.2 | 不存在 | 11 个子目录 |
 
-因此对账在本期两版都不触发，但逻辑必须存在：未来某版两侧都有时，
-静默取数据包会掩盖「数据包缺文件却注册成功」这类异常。
+因此对账在这两版的原版输入上都不触发，但逻辑必须存在：未来某版两侧都有时，
+静默取数据包会掩盖「数据包缺文件却注册成功」这类异常。数据包自带 `worldgen/`
+时导出会先并入数据根（`docs/adr/0014-datapack-overlay.md`），两侧齐备，对账照常触发。
 """
 
 from __future__ import annotations
@@ -92,14 +93,15 @@ def _crosscheck(
 
     子目录名先按别名表归一，再比对。
     """
+    # 两侧都要过别名表。1.18.2 的数据包与运行期导出都叫 `configured_feature`，
+    # 只归一运行期一侧会得到「目录明明在，却报数据包里没有同名子目录」。
     by_sub: dict[str, set[str]] = {}
     for _, sub, ids in datapack:
-        by_sub.setdefault(sub, set()).update(ids)
+        by_sub.setdefault(WORLDGEN_SUBDIR_ALIASES.get(sub, sub), set()).update(ids)
 
     anomalies: list[str] = []
     for sub, ids in reports:
-        key = WORLDGEN_SUBDIR_ALIASES.get(sub, sub)
-        local = by_sub.get(key)
+        local = by_sub.get(WORLDGEN_SUBDIR_ALIASES.get(sub, sub))
         if local is None:
             profile.notes.append(
                 f"运行期导出的 worldgen/{sub} 在数据包里没有同名子目录"
