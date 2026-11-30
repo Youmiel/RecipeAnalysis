@@ -52,7 +52,7 @@ class Status(str, Enum):
 class Prov:
     """provenance。缺任一项不可复算。"""
 
-    input: str  # src / jar / pack
+    input: str  # src / jar / pack / dump
     file: str
     ptr: str = ""
 

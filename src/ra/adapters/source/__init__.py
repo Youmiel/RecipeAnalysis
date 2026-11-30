@@ -29,7 +29,6 @@ from .idioms.sheep import exported as sheep_idioms
 from .idioms.structure_containers import exported as structure_container_idioms
 from .idioms.structure_entities import exported as structure_entity_idioms
 from .idioms.structure_gadgets import exported as gadget_idioms
-from .idioms.trades import exported as trade_idioms
 from .idioms.transforms import exported as transform_idioms
 from .index import ANCHORS, build_index
 from .loot_defaults import apply_default_destination, exploration_map_default
@@ -62,7 +61,6 @@ __all__ = [
 def default_idioms() -> list[Idiom]:
     return [
         *sheep_idioms(),
-        *trade_idioms(),
         *piglin_barter_idioms(),
         *transform_idioms(),
         *alias_idioms(),

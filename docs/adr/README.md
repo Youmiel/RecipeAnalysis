@@ -19,3 +19,4 @@
 | [`0013-spawn-tables.md`](0013-spawn-tables.md) | 刷怪权的四处来源归一、权重不折算、均匀数组不进表 |
 | [`0014-datapack-overlay.md`](0014-datapack-overlay.md) | 数据包覆盖为何自己实现、合并语义、生效数据根与失败边界 |
 | [`0015-mining-mechanics.md`](0015-mining-mechanics.md) | 挖掘时间机制为何进事实、硬度为何从源码取值、集合与复制包装的判据 |
+| [`0016-runtime-dump.md`](0016-runtime-dump.md) | 运行期取值为何用官方映射改名、为何不注入、交易事实为何改由它产生 |

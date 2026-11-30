@@ -99,11 +99,6 @@ class IdiomYield263Test(IdiomYieldSemanticsBase, unittest.TestCase):
             "机制搬家不该报成族不可用",
         )
 
-    def test_villager_trades_is_unavailable(self) -> None:
-        """26.3 的交易整族搬到数据包，代码侧真的 0 条。"""
-        self.assertIn("idiom:villager_trades", self.unavailable_families())
-
-
 @unittest.skipUnless(_pack("1.18.2"), why("1.18.2"))
 class IdiomYield1182Test(IdiomYieldSemanticsBase, unittest.TestCase):
     label = "1.18.2"

@@ -20,16 +20,20 @@ from .adapters import (
     skip_inert_registries,
     sweep_assets,
 )
+from .adapters.dump_mining import add_blocks as add_dump_blocks
+from .adapters.dump_trades import add_trades as add_dump_trades
 from .errors import RaError
 from .facts import FactStore, LedgerStatus
 from .inputs import (
     ensure_data,
     ensure_datapack_merge,
+    ensure_dump,
     ensure_reports,
     ensure_source,
     ensure_structures,
     inspect_jar,
     load_manifest,
+    program_available,
     reconcile,
 )
 from .inputs.datapacks import ACTION_FILTERED, ACTION_MERGED, ACTION_METADATA, ACTION_NON_DATA
@@ -154,11 +158,13 @@ def cmd_inputs_init(args: argparse.Namespace) -> int:
     return 0
 
 
-def _ingest_store(profile, pack_dir: Path, label: str, merge=None):
+def _ingest_store(profile, pack_dir: Path, label: str, merge=None, dump_root: Path | None = None):
     """跑全部适配器，返回 `(store, unaccounted)`。
 
     `ingest` 与 `run` 共用这一段：`run` 需要同一份事实，
     重跑一遍适配器（约 20 秒）比读回 JSONL 再反序列化简单可靠。
+
+    `dump_root` 非空时，交易事实改由运行期取值提供。
     """
     store = FactStore(label=label)
     record_datapack_files(merge, pack_dir, store)
@@ -166,6 +172,12 @@ def _ingest_store(profile, pack_dir: Path, label: str, merge=None):
     skip_inert_registries(profile, pack_dir, store)
     asset_counts = sweep_assets(pack_dir, store)
     run_adapters(profile, pack_dir, store)
+    if dump_root is not None:
+        # 产物清单按版本不同：1.18.2 有方块与交易，26.3 只有方块。
+        if (dump_root / "blocks.json").is_file():
+            add_dump_blocks(store, dump_root, label)
+        if (dump_root / "trades.json").is_file():
+            add_dump_trades(store, dump_root, label)
     store.extra["asset_counts"] = asset_counts
     if merge is not None:
         store.extra["datapack_merge"] = merge.as_json()
@@ -246,6 +258,13 @@ def _prepare(manifest, root: Path, *, force: bool = False):
     return reports, structures, data, merge
 
 
+def _dump_root(manifest, root: Path) -> Path | None:
+    """有运行期主类的版本，交易事实从 dump 产物读；没有则留在源码侧。"""
+    if not program_available(manifest.label):
+        return None
+    return ensure_dump(manifest, cache_root(root)).root
+
+
 def cmd_ingest(args: argparse.Namespace) -> int:
     """把输入变成事实与台账。只做语法还原，不做语义。"""
     root, pack_dir, manifest = _pack(args)
@@ -262,7 +281,9 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     )
 
     facts_dir = output_facts(root, manifest.label)
-    store, unaccounted = _ingest_store(profile, pack_dir, manifest.label, merge)
+    store, unaccounted = _ingest_store(
+        profile, pack_dir, manifest.label, merge, dump_root=_dump_root(manifest, root)
+    )
     store.extra["ledger_drift"] = compare_ledger(facts_dir, store)
     store.write(facts_dir)
 
@@ -414,7 +435,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     registries = Registries.load(reports.root / "registries.json")
     profile = build_profile(pack_dir, manifest, reports, registries, structures, merge=merge)
 
-    store, unaccounted = _ingest_store(profile, pack_dir, manifest.label, merge)
+    store, unaccounted = _ingest_store(
+        profile, pack_dir, manifest.label, merge, dump_root=_dump_root(manifest, root)
+    )
 
     # `run` 也落事实：报告里的每个判定都要能用 `output/<label>/facts/` 复盘，
     # 否则改了适配器之后只有报告变、事实不变，核对工具读到的是上一次的输入
@@ -766,6 +789,70 @@ def cmd_guide(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dump(args: argparse.Namespace) -> int:
+    """运行期取值：把服务端 jar 改名后跑只读主类，产出方块硬度与交易表。
+
+    产物落 `.cache/`：它是从 jar 现场算出的观测值，不是新的第一手输入。
+    `--diff` 时与 `output/<label>/facts/` 的事实逐项对账，
+    报告写 `output/<label>/report/dump_diff.json`。
+    """
+    from .inputs.runtime import ensure_dump
+    from .report.dump_diff import compare
+
+    root, _, manifest = _pack(args)
+    mappings_local = None
+    if args.mappings:
+        mappings_local = Path(args.mappings)
+        if not mappings_local.is_absolute():
+            mappings_local = (root / args.mappings).resolve()
+    result = ensure_dump(
+        manifest,
+        cache_root(root),
+        force=args.force,
+        mappings_local=mappings_local,
+    )
+
+    print(f"程序       {result.program}（源码 sha256 {result.program_sha256[:12]}…）")
+    if result.mappings is not None:
+        print(
+            f"映射       {result.mappings.version} sha1 {result.mappings.sha1[:12]}…"
+            f"（{'缓存' if result.mappings.cache_hit else '刚下载'}）"
+        )
+    else:
+        print("映射       不需要（内层 jar 已是 mojmap 名）")
+    print(
+        "改名       {class_files} 个 class，重命名类 {renamed_classes}，"
+        "重命名成员引用 {renamed_members}".format(**result.remap)
+    )
+    print(f"Java       {result.java.version}（{result.java.path}）")
+    print(f"产物       {'复用缓存' if result.cache_hit else '已生成'}：{result.root}")
+    print(f"日志       {result.log_path}")
+
+    if not args.diff:
+        return 0
+
+    facts_dir = output_facts(root, manifest.label)
+    if not facts_dir.is_dir():
+        print(
+            f"错误：{facts_dir} 不存在，先跑 `ra ingest --label {manifest.label}` 再对账",
+            file=sys.stderr,
+        )
+        return 1
+
+    diff = compare(
+        result.root / "blocks.json",
+        result.root / "trades.json" if (result.root / "trades.json").is_file() else None,
+        facts_dir,
+    )
+    report_path = output_report(root, manifest.label) / "dump_diff.json"
+    write_json(report_path, diff.as_json())
+    print("\n与源码解析对账：")
+    for line in diff.lines():
+        print(f"  {line}")
+    print(f"\n对账报告 -> {report_path}")
+    return 0
+
+
 def _print_step(step, indent: int) -> None:
     """打印一步。假设与世界是起点，其余带规则 id 与来源。"""
     from .solve import Step  # noqa: F401
@@ -850,6 +937,12 @@ def build_parser() -> argparse.ArgumentParser:
     graph.add_argument("--label", required=True)
     graph.set_defaults(func=cmd_graph)
 
+    dump = sub.add_parser("dump", help="运行期取值（改名为 mojmap 后跑只读主类），可与源码解析对账")
+    dump.add_argument("--label", required=True)
+    dump.add_argument("--force", action="store_true", help="忽略缓存重跑")
+    dump.add_argument("--mappings", default=None, help="本地 server_mappings 文件（离线时用）")
+    dump.add_argument("--diff", action="store_true", help="与 output/<label>/facts/ 逐项对账")
+    dump.set_defaults(func=cmd_dump)
 
     return parser
 

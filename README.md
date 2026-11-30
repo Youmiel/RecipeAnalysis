@@ -17,7 +17,7 @@ Minecraft 原版物品获取路径分析器。输入一个版本的服务端 jar
 | 依赖 | 何时需要 |
 |---|---|
 | Python 3.11+ | 始终 |
-| JDK | `ra inputs init` 首次派生 data 时需要（datagen），版本按 jar 指定 |
+| JDK | `ra inputs init` 派生 data、`ra ingest` / `ra run` / `ra dump` 编译取值主类时需要（datagen 与 javac），版本按 jar 指定 |
 | Graphviz 的 `dot` | 只有 `ra-paths` 出图时需要，分析链路不需要 |
 | pytest | 只有跑测试时需要，随 `.[dev]` 安装 |
 
@@ -105,6 +105,7 @@ ra run          --label <label>                                      # 事实 �
 ra why          --label <label> <节点>                               # 追踪单个物品的获取途径或归因
 ra graph        --label <label>                                      # 把全量关系图落成内部表示（可视化用）
 ra export       --label <label>                                      # 导出结构布局、刷怪与挖掘数值的可查表
+ra dump         --label <label> [--diff]                             # 运行期取值，可与源码解析逐项对账
 ra guide        --label <label>                                      # 把探测与产物结论写成该版本的适配指南
 ```
 

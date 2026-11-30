@@ -290,7 +290,7 @@ class IngestCoverageTest(unittest.TestCase):
         for fact in self.store.facts:
             self.assertTrue(fact.prov.input)
             self.assertTrue(fact.prov.file)
-            self.assertIn(fact.prov.input, ("src", "jar", "pack"))
+            self.assertIn(fact.prov.input, ("src", "jar", "pack", "dump"))
 
     def test_partial_facts_explain_themselves(self) -> None:
         for fact in self.store.facts:

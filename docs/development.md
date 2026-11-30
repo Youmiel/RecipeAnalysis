@@ -36,6 +36,8 @@
 | 加一种数据包来源 | `probe/` 认目录 + `adapters/` 加解析器 | 台账里每个新文件都有行；`facts/summary.json` 计数对得上 |
 | 改数据包覆盖语义（覆盖顺序、标签合并、filter） | `inputs/datapacks.py` | `tests/unit/test_datapack_overlay.py`；每项行为都有对应用例 |
 | 新增一步输入装配（新派生品、新第三方输入） | `inputs/` 新模块 + `cli._prepare` + `paths.py` 访问器；生效数据根变更要同步 `adapters/base.data_root` | `ra inputs init` 的输出能看出该步结果；台账无未交代文件 |
+| 采集代码侧取不到的运行期值（不进事实） | `inputs/runtime.py` + `java/` 的主类 + `report/dump_diff.py` | `ra dump --diff` 的集合差与字段差可解释；空映射下重写逐字节等价 |
+| 把运行期取值接成事实来源 | `adapters/dump_mining.py` / `adapters/dump_trades.py` + `cli._ingest_store` 的 `dump_root` | 事实与源码侧逐条同键；IR 规则数与状态不变 |
 | 加一种知识 | `knowledge/maps/<category>/<名>.json`，在 `ir/knowledge.py` 读取 | 条目带 `basis`；`knowledge/README.md` 记字段 |
 | 加一条机制桥接 | `ir/bridges/` 对应的模块 | 规则数与新增条目数对得上 |
 | 加一个来源族 | `ir/families/` 新模块 + `ir/compile.py` 里装配 | `coverage.json` 的 `rule_counts` 出现该族 |

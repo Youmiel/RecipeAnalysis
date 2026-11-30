@@ -76,24 +76,6 @@ def verify_mining_refs(store: FactStore) -> None:
             note=f"{len(extra)} 条已剔除：{', '.join(sorted(extra)[:8])}",
         )
 
-    parsed = {
-        fact.payload["block"]
-        for fact in store.of_kind("mining")
-        if fact.payload.get("form") == "block"
-    }
-    missing = sorted(blocks - parsed)
-    if missing:
-        record(
-            store,
-            f"{JAVA_PREFIX}/<mining:missing-blocks>",
-            FAMILY,
-            status=LedgerStatus.FAILED,
-            error=(
-                f"{len(missing)} 个注册方块没有硬度事实，"
-                f"注册形态未覆盖：{', '.join(missing[:8])}"
-            ),
-        )
-
 
 def _registry_entries(store: FactStore, registry: str) -> set[str]:
     for fact in store.of_kind("registry"):

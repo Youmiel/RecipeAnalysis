@@ -9,7 +9,6 @@ from ra.adapters.source import identifiers
 from ra.adapters.source.javatext import split_args
 from ra.adapters.source.idioms import buckets, fluid_buckets, loot_alias, mining, place
 from ra.adapters.source.idioms import structure_containers as sc
-from ra.adapters.source.idioms import trades
 
 
 class BlockRegistrationTest(unittest.TestCase):
@@ -133,25 +132,6 @@ class StructureTypeRegistrationTest(unittest.TestCase):
         self.assertEqual(sc.REGISTRATION.findall('Registry.register("x", FooStructure.CODEC)'), [])
 
 
-class QualifiedNestedClassTest(unittest.TestCase):
-    """Nested classes with and without the outer class name."""
-
-    def test_level_array(self) -> None:
-        for text in ("1, new ItemListing[]{", "1,\n new VillagerTrades.ItemListing[]{"):
-            found = trades.LEVEL_ARRAY.search(text)
-            self.assertIsNotNone(found, text)
-            self.assertEqual(found.group(1), "1")
-
-    def test_offer_construct_takes_inner_name(self) -> None:
-        for text in ("new EmeraldForItems(Items.WHEAT, 20, 16, 2)",
-                     "new VillagerTrades.EmeraldForItems(Items.WHEAT, 20, 16, 2)"):
-            self.assertEqual(trades.OFFER_CONSTRUCT.findall(text), ["EmeraldForItems"], text)
-
-    def test_wanderer_table_with_bare_call(self) -> None:
-        for text in ("WANDERING_TRADER_TRADES = toIntMap(", "WANDERING_TRADER_TRADES = VillagerTrades.toIntMap("):
-            self.assertIsNotNone(trades.WANDERER_TABLE.search(text), text)
-
-
 class GenericArgumentTest(unittest.TestCase):
     def test_explicit_type_arguments_do_not_split(self) -> None:
         args = split_args(
@@ -173,7 +153,7 @@ class TernarySpeedRuleTest(unittest.TestCase):
     def _ctx(self) -> mining._Ctx:
         ctx = mining._Ctx()
         for field, block_id in (("VINE", "vine"), ("GLOW_LICHEN", "glow_lichen")):
-            ctx.blocks[field] = mining._Block(block_id, mining._Props(0.2, 0.2, False))
+            ctx.blocks[field] = mining._Block(block_id)
         return ctx
 
     def test_negated_conjunction_with_literal_on_false_side(self) -> None:

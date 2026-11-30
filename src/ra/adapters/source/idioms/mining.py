@@ -68,20 +68,10 @@ COLLECTION_FILES = ("ColorCollection", "WeatheringCopperCollection")
 # ------------------------------------------------------------------ 数据形状
 
 
-@dataclass(frozen=True)
-class _Props:
-    """`BlockBehaviour.Properties` 链里与挖掘有关的三项。"""
-
-    hardness: float = 0.0
-    explosion: float = 0.0
-    requires_tool: bool = False
-    unresolved: str | None = None
-
 
 @dataclass(frozen=True)
 class _Block:
     block_id: str
-    props: _Props
 
 
 @dataclass(frozen=True)
@@ -107,23 +97,11 @@ class _Material:
     tier_level: int | None = None
 
 
-@dataclass(frozen=True)
-class _CtorMutation:
-    """方块构造器对 `Properties` 的就地改写。"""
-
-    params: tuple[str, ...]
-    expr: str
-
 
 @dataclass
 class _Ctx:
     blocks: dict[str, _Block] = field(default_factory=dict)
-    # 集合注册：字段名 → 标签（颜色名 / 铜态）→ 方块
-    colors: dict[str, dict[str, _Block]] = field(default_factory=dict)
-    coppers: dict[str, dict[str, _Block]] = field(default_factory=dict)
     ids: dict[str, dict[str, _Ids]] = field(default_factory=dict)
-    helpers: dict[str, tuple[tuple[str, ...], str]] = field(default_factory=dict)
-    mutations: dict[str, _CtorMutation] = field(default_factory=dict)
     tags: dict[str, str] = field(default_factory=dict)
     materials: dict[str, _Material] = field(default_factory=dict)
     item_ids: dict[str, str] = field(default_factory=dict)
@@ -137,14 +115,10 @@ class _Ctx:
 FIELD_CALL = re.compile(
     r"(?<![\w.])(?:Blocks\.)?(register|registerStair|registerLegacyStair|registerSlab|registerWall)\s*\("
 )
-COLLECTION_CALL = re.compile(
-    r"(ColorCollection|WeatheringCopperCollection)\.(registerBlocks|zipMap)\s*\("
-)
-BASE_RE = re.compile(r"BlockBehaviour\.Properties\.(of|ofLegacyCopy|ofFullCopy|copy)\s*\(")
-CHAIN_RE = re.compile(
-    r"\.(strength|destroyTime|instabreak|requiresCorrectToolForDrops)\s*\("
-)
-PICK_RE = re.compile(r"([A-Z][A-Z0-9_]*)(?:\.(weathering|waxed)\(\))?\.pick\s*\(")
+
+
+
+
 NUM_RE = re.compile(r"^(?:\(float\)\s*)?\(?\s*(-?\d+(?:\.\d+)?)[fF]?\s*\)?$")
 
 SCALAR_ID = re.compile(
@@ -352,228 +326,14 @@ def _resolve_ids(expr: str, ctx: _Ctx) -> _Ids | None:
 # ------------------------------------------------------------------ 属性链
 
 
-def _lookup_block(ref: str, ctx: _Ctx, label: str | None) -> _Props | None:
-    """解析 `Properties` 复制的来源：字段、`X.pick(...)`、或同组任一。"""
-    pick = PICK_RE.search(ref)
-    if pick:
-        field_name, group = pick.group(1), pick.group(2)
-        if field_name in ctx.colors:
-            by_label = ctx.colors[field_name]
-            if label is not None and label in by_label:
-                return by_label[label].props
-            return None
-        if field_name in ctx.coppers:
-            by_label = ctx.coppers[field_name]
-            chosen = [
-                block.props
-                for tag, block in by_label.items()
-                if group is None or tag.split("#", 1)[0] == group
-            ]
-            if not chosen:
-                return None
-            first = chosen[0]
-            if any((item.hardness, item.explosion) != (first.hardness, first.explosion) for item in chosen):
-                return _Props(unresolved=f"{field_name} 组内硬度不一致，按组取首项会错")
-            return first
-        return None
-    name = ref.strip()
-    if re.fullmatch(r"[A-Z][A-Z0-9_]*", name) and name in ctx.blocks:
-        return ctx.blocks[name].props
-    return None
 
-
-def _eval_helper(name: str, ctx: _Ctx, depth: int) -> _Props:
-    params, body = ctx.helpers[name]
-    returned = re.search(r"return\s+([A-Za-z_]\w*)\s*;", body)
-    if returned:
-        var = returned.group(1)
-        assignments = re.findall(rf"\b{re.escape(var)}\s*=\s*([^;]+);", body)
-        if assignments:
-            later = [item for item in assignments[1:] if CHAIN_RE.search(item)]
-            if later:
-                return _Props(unresolved=f"{name} 对 {var} 有二次赋值，硬度可能被改写")
-            return _eval_props(assignments[0], ctx, depth + 1, label=None)
-    return _eval_props(body, ctx, depth + 1, label=None)
-
-
-def _eval_props(expr: str, ctx: _Ctx, depth: int = 0, label: str | None = None) -> _Props:
-    """求值一条 `Properties` 链里与挖掘有关的三项。"""
-    if depth > 4:
-        return _Props(unresolved="Properties 链过深")
-
-    start = 0
-    props = _Props()
-    base = BASE_RE.search(expr)
-    if base is not None:
-        origin = base.group(1)
-        args, close = _call_args(expr, base)
-        if origin in ("ofLegacyCopy", "ofFullCopy", "copy"):
-            if not args:
-                return _Props(unresolved=f"{origin} 没有来源方块")
-            inherited = _lookup_block(args[0], ctx, label)
-            if inherited is None:
-                return _Props(unresolved=f"复制来源不可解析：{args[0].strip()[:60]}")
-            if inherited.unresolved:
-                return inherited
-            props = inherited
-        start = close + 1 if close > 0 else base.end()
-    else:
-        helper = re.match(r"\s*(?:Blocks\.)?([A-Za-z_]\w*)\s*\(", expr)
-        if helper is None or helper.group(1) not in ctx.helpers:
-            return _Props(unresolved="属性来源不是 Properties.of* 也不是已知辅助方法")
-        props = _eval_helper(helper.group(1), ctx, depth)
-        if props.unresolved:
-            return props
-        close = match_paren(expr, helper.end() - 1)
-        start = close + 1 if close > 0 else helper.end()
-
-    hardness = props.hardness
-    explosion = props.explosion
-    requires = props.requires_tool
-    for call in CHAIN_RE.finditer(expr, start):
-        name = call.group(1)
-        args, _ = _call_args(expr, call)
-        if name == "requiresCorrectToolForDrops":
-            requires = True
-            continue
-        if name == "instabreak":
-            hardness, explosion = 0.0, 0.0
-            continue
-        value = _as_float(args[0]) if args else None
-        if value is None:
-            return _Props(unresolved=f"{name} 的实参不是字面量：{args[0].strip()[:40] if args else ''}")
-        hardness = value
-        if name == "strength":
-            second = _as_float(args[1]) if len(args) > 1 else None
-            if len(args) > 1 and second is None:
-                return _Props(unresolved=f"strength 的爆炸抗性不是字面量：{args[1].strip()[:40]}")
-            explosion = second if second is not None else value
-    return _Props(hardness, explosion, requires)
 
 
 # ------------------------------------------------------------------ 构造器改写
 
 
-def _ctor_mutations(index: JavaIndex) -> dict[str, _CtorMutation]:
-    """方块构造器对 `Properties` 的就地改写（实测只有侵染方块）。"""
-    direct: dict[str, _CtorMutation] = {}
-    extends: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {}
-    java = index.load("InfestedBlock")
-    candidates = [java] if java is not None else []
-    for extra in ("InfestedRotatedPillarBlock",):
-        found = index.load(extra)
-        if found is not None:
-            candidates.append(found)
-
-    for item in candidates:
-        text = strip_comments(item.text)
-        cls = re.search(r"class\s+([A-Z]\w*)\s+extends\s+([A-Z]\w*)", text)
-        if cls is None:
-            continue
-        name, parent = cls.group(1), cls.group(2)
-        ctor = re.search(rf"public\s+{name}\s*\(([^)]*)\)\s*\{{", text)
-        if ctor is None:
-            continue
-        params = tuple(part.split()[-1] for part in split_args(ctor.group(1)) if part.strip())
-        body_start = ctor.end() - 1
-        body_end = match_brace(text, body_start)
-        body = text[body_start + 1 : body_end]
-        sup = SUPER_CALL.search(body)
-        if sup is None:
-            continue
-        args, _ = _call_args(body, sup)
-        if any(CHAIN_RE.search(arg) for arg in args):
-            direct[name] = _CtorMutation(params, args[0])
-            continue
-        extends[name] = (parent, params, tuple(arg.strip() for arg in args))
-
-    for name, (parent, params, args) in extends.items():
-        if parent not in direct:
-            continue
-        ancestor = direct[parent]
-        mapping = {}
-        for index_, arg in enumerate(args):
-            if re.fullmatch(r"[A-Za-z_]\w*", arg) and index_ < len(ancestor.params):
-                mapping[ancestor.params[index_]] = arg
-        rewritten = ancestor.expr
-        for source, target in mapping.items():
-            rewritten = re.sub(rf"\b{re.escape(source)}\b", target, rewritten)
-        direct[name] = _CtorMutation(params, rewritten)
-    return direct
 
 
-def _apply_ctor_mutation(
-    props: _Props, mutation: _CtorMutation, call_args: Iterable[str], ctx: _Ctx
-) -> _Props:
-    """把构造器的 `destroyTime(host.defaultDestroyTime() / N)` 求成数值。"""
-    args = list(call_args)
-    expr = mutation.expr
-    for position, param in enumerate(mutation.params):
-        if ".defaultDestroyTime()" not in expr:
-            break
-        if re.search(rf"\b{re.escape(param)}\.defaultDestroyTime\(\)", expr) is None:
-            continue
-        if position >= len(args):
-            return _Props(unresolved=f"构造器改写取不到 {param} 的实参")
-        host = _lookup_block(args[position].strip(), ctx, None)
-        if host is None or host.unresolved:
-            return _Props(unresolved=f"构造器改写的宿主方块不可解析：{args[position].strip()[:40]}")
-        expr = re.sub(
-            rf"\b{re.escape(param)}\.defaultDestroyTime\(\)", repr(host.hardness), expr
-        )
-
-    hardness: float | None = None
-    explosion: float | None = None
-    for name, args_ in (
-        (
-            "destroyTime",
-            _chain_args(expr, "destroyTime"),
-        ),
-        (
-            "explosionResistance",
-            re.findall(r"\.explosionResistance\(([^)]*)\)", expr),
-        ),
-    ):
-        if not args_:
-            continue
-        value = _arithmetic(args_[0])
-        if value is None:
-            return _Props(unresolved=f"构造器改写的 {name} 不是可求值的表达式：{args_[0].strip()[:40]}")
-        if name == "destroyTime":
-            hardness = value
-        else:
-            explosion = value
-    return _Props(
-        hardness if hardness is not None else props.hardness,
-        explosion if explosion is not None else props.explosion,
-        props.requires_tool,
-    )
-
-
-def _chain_args(expr: str, name: str) -> list[str]:
-    found = re.search(rf"\.{name}\s*\(", expr)
-    if found is None:
-        return []
-    args, _ = _call_args(expr, found)
-    return args
-
-
-def _arithmetic(expr: str) -> float | None:
-    """只认 `数值`、`数值 运算符 数值` 与括号，其余交回人工。"""
-    text = expr.strip().replace(" ", "")
-    value = _as_float(text)
-    if value is not None:
-        return value
-    number = r"\(?(-?\d+(?:\.\d+)?)[fF]?\)?"
-    found = re.fullmatch(rf"{number}([*/+-]){number}", text)
-    if found is None:
-        return None
-    left, op, right = float(found.group(1)), found.group(2), float(found.group(3))
-    if op == "*":
-        return left * right
-    if op == "/":
-        return left / right if right else None
-    return left + right if op == "+" else left - right
 
 
 # ------------------------------------------------------------------ 方块注册
@@ -593,181 +353,40 @@ def _constructed(args: list[str]) -> tuple[str, list[str]] | None:
     return None
 
 
-def _make_block(
-    block_id: str,
-    props: _Props,
-    factory_args: list[str],
-    ctx: _Ctx,
-    notes: list[str],
-) -> _Block:
-    constructed = _constructed(factory_args)
-    if constructed is not None:
-        cls, ctor_args = constructed
-        mutation = ctx.mutations.get(cls)
-        if mutation is not None:
-            props = _apply_ctor_mutation(props, mutation, ctor_args, ctx)
-            if props.unresolved:
-                notes.append(f"{block_id}: {props.unresolved}")
-    return _Block(block_id, props)
+
+
+# ------------------------------------------------------------------ 辅助方法
+
 
 
 def _scan_blocks(text: str, ctx: _Ctx, notes: list[str]) -> list[_Block]:
-    produced: list[_Block] = []
-    events: list[tuple[int, str, re.Match[str]]] = []
-    for found in FIELD_CALL.finditer(text):
-        events.append((found.start(), "block", found))
-    for found in COLLECTION_CALL.finditer(text):
-        events.append((found.start(), "collection", found))
-    events.sort(key=lambda item: item[0])
+    """只建「字段名 → 注册名」映射。
 
-    for _, kind, found in events:
+    方块的三项属性由运行期取值提供，这里不再展开 `Properties` 链；
+    工具规则按字段名找方块 id 仍然需要这张表。
+    """
+    produced: list[_Block] = []
+    for found in FIELD_CALL.finditer(text):
         args, close = _call_args(text, found)
         if close < 0:
             notes.append(f"注册调用括号不配对，位置 {found.start()}")
             continue
         field_name = _field_name(text, found.start())
         if field_name is None:
-            # 方法体内的调用是复制包装的定义，由 FIELD_CALL 的语义覆盖
+            # 方法体内的调用是复制包装的定义，由字段级语义覆盖
             continue
-
-        if kind == "block":
-            name = found.group(1)
-            if field_name is not None:
-                ctx.claimed_calls += 1
-            ids = _resolve_ids(args[0], ctx) if args else None
-            if ids is None or ids.kind != "scalar":
-                notes.append(f"{field_name}: 注册名实参不可解析（{args[0].strip()[:40] if args else '空'}）")
-                continue
-            block_id = ids.items[0][1]
-            if name == "register":
-                if len(args) < 2:
-                    notes.append(f"{field_name}: register 实参不足")
-                    continue
-                props = _eval_props(args[-1], ctx)
-                factory = [args[1]]
-            else:
-                if len(args) < 2:
-                    notes.append(f"{field_name}: {name} 实参不足")
-                    continue
-                base = _lookup_block(args[1], ctx, None)
-                if base is None:
-                    notes.append(f"{field_name}: {name} 的底方块不可解析（{args[1].strip()[:40]}）")
-                    continue
-                props = base
-                if name == "registerSlab" and len(args) >= 3:
-                    value = _as_float(args[2])
-                    if value is None:
-                        notes.append(f"{field_name}: registerSlab 的硬度不是字面量")
-                        continue
-                    explosion = value
-                    if len(args) >= 4:
-                        second = _as_float(args[3])
-                        if second is None:
-                            notes.append(f"{field_name}: registerSlab 的爆炸抗性不是字面量")
-                            continue
-                        explosion = second
-                    props = _Props(value, explosion, base.requires_tool)
-                factory = []
-            if props.unresolved:
-                notes.append(f"{field_name}: {props.unresolved}")
-                continue
-            block = _make_block(block_id, props, factory, ctx, notes)
-            ctx.blocks[field_name] = block
-            produced.append(block)
+        ctx.claimed_calls += 1
+        ids = _resolve_ids(args[0], ctx) if args else None
+        if ids is None or ids.kind != "scalar":
+            notes.append(
+                f"{field_name}: 注册名实参不可解析"
+                f"（{args[0].strip()[:40] if args else '空'}）"
+            )
             continue
-
-        # 集合注册
-        library, method = found.group(1), found.group(2)
-        if library == "ColorCollection" and method == "registerBlocks":
-            ids = _resolve_ids(args[0], ctx) if args else None
-            if ids is None or ids.kind != "color":
-                notes.append(f"{field_name}: 颜色集合的注册名表不可解析")
-                continue
-            props_expr = _lambda_body(args[-1]) if args else ""
-            members: dict[str, _Block] = {}
-            for label, block_id in ids.items:
-                props = _eval_props(props_expr, ctx, label=label)
-                if props.unresolved:
-                    notes.append(f"{field_name}.{label}: {props.unresolved}")
-                    continue
-                members[label] = _Block(block_id, props)
-            ctx.colors[field_name] = members
-            produced.extend(members.values())
-        elif library == "ColorCollection" and method == "zipMap":
-            ids = _resolve_ids(args[1], ctx) if len(args) > 2 else None
-            if ids is None or ids.kind != "color":
-                notes.append(f"{field_name}: zipMap 的注册名表不可解析")
-                continue
-            body = _lambda_body(args[-1])
-            inner = FIELD_CALL.search(body)
-            if inner is None:
-                notes.append(f"{field_name}: zipMap 的 lambda 里没有 Blocks.register* 调用")
-                continue
-            ctx.claimed_calls += len(FIELD_CALL.findall(body))
-            inner_args, _ = _call_args(body, inner)
-            base_expr = inner_args[1] if len(inner_args) > 1 else ""
-            members = {}
-            for label, block_id in ids.items:
-                base = _lookup_block(base_expr, ctx, label)
-                if base is None or base.unresolved:
-                    notes.append(f"{field_name}.{label}: 底方块不可解析（{base_expr.strip()[:40]}）")
-                    continue
-                props = base
-                if inner.group(1) == "registerSlab" and len(inner_args) >= 3:
-                    value = _as_float(inner_args[2])
-                    if value is None:
-                        notes.append(f"{field_name}.{label}: registerSlab 的硬度不是字面量")
-                        continue
-                    props = _Props(value, base.explosion, base.requires_tool)
-                members[label] = _Block(block_id, props)
-            ctx.colors[field_name] = members
-            produced.extend(members.values())
-        else:
-            ids = _resolve_ids(args[0], ctx) if args else None
-            if ids is None or ids.kind != "copper":
-                notes.append(f"{field_name}: 铜集合的注册名表不可解析")
-                continue
-            props_expr = _lambda_body(args[-1]) if args else ""
-            members = {}
-            for position, (label, block_id) in enumerate(ids.items):
-                props = _eval_props(props_expr, ctx, label=label)
-                if props.unresolved:
-                    notes.append(f"{field_name}.{label}{position}: {props.unresolved}")
-                    continue
-                # 铜集合里 weathering / waxed 各 4 态，标签只有组名；补序号避免键碰撞
-                members[f"{label}#{position}"] = _Block(block_id, props)
-            ctx.coppers[field_name] = members
-            produced.extend(members.values())
-
+        block = _Block(ids.items[0][1])
+        ctx.blocks[field_name] = block
+        produced.append(block)
     return produced
-
-
-# ------------------------------------------------------------------ 辅助方法
-
-
-def _load_helpers(text: str, ctx: _Ctx) -> None:
-    """收集「返回 Properties 或返回方块」的静态工厂，供属性求值时展开。
-
-    1.18.2 的 `Blocks.log(...)` / `Blocks.leaves(...)` 直接返回构造好的方块，
-    `Properties` 链在方法体里；只看返回类型会漏掉这整批。
-    """
-    for found in re.finditer(
-        r"(?:private|protected|public)\s+static\s+[A-Za-z_][\w.<>]*\s+(\w+)\s*\(([^)]*)\)\s*\{",
-        text,
-    ):
-        name = found.group(1)
-        if name.startswith("register"):
-            continue
-        body_start = found.end() - 1
-        body_end = match_brace(text, body_start)
-        if body_end < 0:
-            continue
-        body = text[body_start + 1 : body_end]
-        if "BlockBehaviour.Properties" not in body and "Properties.of" not in body:
-            continue
-        params = tuple(part.split()[-1] for part in split_args(found.group(2)) if part.strip())
-        ctx.helpers[name] = (params, body)
-
 
 # ------------------------------------------------------------------ 工具
 
@@ -1341,7 +960,9 @@ class MiningFacts(Idiom):
 
     id = ID
     needs = (BLOCK_FILE, ITEM_FILE)
-    min_hits = 100
+    # 方块属性已由运行期取值提供，本 idiom 只剩工具、材料与公式三类，
+    # 参考下限按这三类的规模定，不再是整套方块。
+    min_hits = 30
 
     def run(self, index: JavaIndex) -> IdiomResult:
         result = IdiomResult()
@@ -1354,32 +975,15 @@ class MiningFacts(Idiom):
                 ctx.tags[found.group(1)] = found.group(2)
 
         _load_ids(ctx, index)
-        ctx.mutations = _ctor_mutations(index)
         _materials(ctx, index, notes)
         _mineable_tags(ctx, index, notes)
 
         blocks_source = _text(index, BLOCK_FILE)
         if blocks_source is None:
-            result.note("输入包里没有 Blocks.java，方块硬度无法取证")
+            result.note("输入包里没有 Blocks.java，方块注册名无法取证")
             return result
         scan_text = blocks_source[1]
-        _load_helpers(scan_text, ctx)
-        produced = _scan_blocks(scan_text, ctx, notes)
-        for block in produced:
-            result.add_fact(
-                Fact(
-                    kind="mining",
-                    payload={
-                        "form": "block",
-                        "block": f"minecraft:{block.block_id}",
-                        "hardness": block.props.hardness,
-                        "explosion_resistance": block.props.explosion,
-                        "requires_correct_tool": block.props.requires_tool,
-                    },
-                    prov=Prov(input="src", file=blocks_source[0], ptr=block.block_id),
-                ),
-                blocks_source[0],
-            )
+        _scan_blocks(scan_text, ctx, notes)
 
         # Unqualified calls also match method definitions; do not count those.
         calls = sum(

@@ -16,8 +16,10 @@ import os
 from pathlib import Path
 
 from ra.adapters import audit_tree, run_adapters, skip_inert_registries, sweep_assets
+from ra.adapters.dump_mining import add_blocks
+from ra.adapters.dump_trades import add_trades
 from ra.facts import FactStore
-from ra.inputs import ensure_reports, ensure_structures, load_manifest
+from ra.inputs import ensure_dump, ensure_reports, ensure_structures, load_manifest, program_available
 from ra.paths import cache_root, input_pack, repo_root
 from ra.probe import build_profile
 from ra.probe.registries import Registries
@@ -122,6 +124,18 @@ def profile(label: str):
     return _profiles[label]
 
 
+def _add_runtime_facts(fact_store: FactStore, target, label: str) -> None:
+    """有运行期主类的版本，方块与交易事实从 dump 产物读，与 `ra ingest` 同一条路。"""
+    manifest = load_manifest(target)
+    if not program_available(label):
+        return
+    root = ensure_dump(manifest, cache_root(ROOT)).root
+    if (root / "blocks.json").is_file():
+        add_blocks(fact_store, root, label)
+    if (root / "trades.json").is_file():
+        add_trades(fact_store, root, label)
+
+
 def store(label: str) -> FactStore:
     """完整摄入结果（台账 + 事实 + 对账），缓存。"""
     if label not in _stores:
@@ -131,6 +145,7 @@ def store(label: str) -> FactStore:
         skip_inert_registries(probe, target, fact_store)
         sweep_assets(target, fact_store)
         run_adapters(probe, target, fact_store)
+        _add_runtime_facts(fact_store, target, label)
         _stores[label] = fact_store
     return _stores[label]
 
@@ -149,6 +164,7 @@ def audited(label: str) -> tuple[FactStore, list[str], dict]:
         skip_inert_registries(probe, target, fact_store)
         sweep_assets(target, fact_store)
         run_adapters(probe, target, fact_store)
+        _add_runtime_facts(fact_store, target, label)
         unaccounted = audit_tree(probe, target, fact_store)
         _audits[label] = (fact_store, unaccounted)
     return _audits[label]
