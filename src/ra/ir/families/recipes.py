@@ -38,7 +38,7 @@ from collections import Counter
 
 from ...facts import Fact
 from ..nodes import Rule, node, tag_node
-from ..recipe_ir import RecipeIR
+from datapack_canon.pack.recipe.ir import RecipeIR
 
 FAMILY = "recipes"
 

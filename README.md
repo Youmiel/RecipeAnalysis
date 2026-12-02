@@ -17,6 +17,7 @@ Minecraft 原版物品获取路径分析器。输入一个版本的服务端 jar
 | 依赖 | 何时需要 |
 |---|---|
 | Python 3.11+ | 始终 |
+| `datapack_canon` | 始终；先安装 [DatapackCanon](https://github.com/Youmiel/DatapackCanon) 再装本仓库 |
 | JDK | `ra inputs init` 派生 data、`ra ingest` / `ra run` / `ra dump` 编译取值主类时需要（datagen 与 javac），版本按 jar 指定 |
 | Graphviz 的 `dot` | 只有 `ra-paths` 出图时需要，分析链路不需要 |
 | pytest | 只有跑测试时需要，随 `.[dev]` 安装 |
@@ -26,6 +27,10 @@ Minecraft 原版物品获取路径分析器。输入一个版本的服务端 jar
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows：.venv\Scripts\activate
+
+# 数据包语法层，两个分析项目共用
+git clone https://github.com/Youmiel/DatapackCanon.git
+pip install -e DatapackCanon
 pip install -e .
 
 # 需要运行测试时再安装开发依赖

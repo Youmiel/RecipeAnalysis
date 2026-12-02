@@ -1,6 +1,6 @@
 """数据包适配器：战利品表。
 
-**语法归一见共用模块 `ra.mcshared.loot`**（物理只有一份，junction 拼进来）。
+**语法归一见共用包 `datapack_canon.pack.loot`**。
 本文件只保留适配器的三项义务：逐文件产生的台账、事实的状态与 provenance。
 方言判定、条件/函数归一、条目树摊平都在共用模块里。
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..facts import Fact, FactStore, LedgerStatus, Prov, Status
-from ..mcshared.loot import (
+from datapack_canon.pack.loot import (
     ENTRY_KINDS,
     IDENTITY_KEYS,
     condition_type,

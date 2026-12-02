@@ -7,7 +7,7 @@ from __future__ import annotations
 import unittest
 
 from ra.adapters.templates import SnbtError, parse_snbt
-from ra.mcshared.snbt import normalize_template, template_id_from_file
+from datapack_canon.pack.template import normalize_template, template_id_from_file
 
 
 class TemplateIdTest(unittest.TestCase):

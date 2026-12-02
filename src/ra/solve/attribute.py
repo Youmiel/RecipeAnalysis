@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 
 from ..ir.nodes import Rule, RuleSet, split_node
 from .fixpoint import SolveResult, State
-from .scc import component_members, strongly_connected
+from datapack_canon.util.graph import component_members, strongly_connected
 
 # 归因类别
 NO_RULE = "no_rule"

@@ -26,8 +26,8 @@ from collections import Counter
 from pathlib import Path
 
 from ..facts import Fact, FactStore, LedgerStatus, Prov, Status
-from ..mcshared.trades import level as _level
-from ..mcshared.trades import parse_item_stack, segment as _segment, trade_id as _trade_id
+from datapack_canon.pack.trade import level as _level
+from datapack_canon.pack.trade import parse_item_stack, segment as _segment, trade_id as _trade_id
 from ..probe.profile import Profile
 from ..util.jsonio import read_json
 from .base import Adapter, data_root, iter_json_files, record, rel_posix

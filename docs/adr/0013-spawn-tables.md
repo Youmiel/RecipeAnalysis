@@ -72,7 +72,7 @@
 
 - `worldgen` 事实的 `spawns` 条目扩为 `{category, entity, weight, count_min, count_max}`，群系新增同名字段与 `spawn_costs`
 - `spawner_config` 事实补 `eject_tables`、`equipment` 与 `difficulty`（同时存在数、总量、间隔）
-- `template` 事实新增 `spawner_potentials`，在模板适配器里追加，不改共用语法层 `mcshared`
+- `template` 事实新增 `spawner_potentials`，在模板适配器里追加，不改共用语法层 `datapack_canon`
 - 新 idiom `raid_waves`：`entity ←spawns← assume:raid`，波次与基础数量进 `meta`
 - 新增假设 `assume:raid`、`assume:ominous`、`assume:trial_chamber`
 - `ra export` 增 `spawn_tables.jsonl`：五处来源统一为 `(holder_kind, holder, category, entity, weight, count_min, count_max, wave, requires)`

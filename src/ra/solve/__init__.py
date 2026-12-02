@@ -18,7 +18,7 @@ from .attribute import (
 )
 from .fixpoint import SolveResult, State, solve
 from .proof import Step, enumerate_proofs, flatten_leaves, iter_steps
-from .scc import component_members, strongly_connected
+from datapack_canon.util.graph import component_members, strongly_connected
 
 __all__ = [
     "BLOCKED",

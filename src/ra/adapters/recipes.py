@@ -1,6 +1,6 @@
 """数据包适配器：配方。
 
-配方 JSON 的方言差异、原料槽通则与产出归一在 `ra.mcshared.recipes`；
+配方 JSON 的方言差异、原料槽通则与产出归一在 `datapack_canon.pack.recipe`；
 本文件只负责逐文件台账与事实的 `prov` / `status`。
 """
 
@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..facts import Fact, FactStore, LedgerStatus, Prov, Status
-from ..mcshared.recipes import parse_ingredient, parse_result
-from ..mcshared.recipes import normalize_recipe
+from datapack_canon.pack.recipe import normalize_recipe, parse_ingredient, parse_result
 from ..probe.profile import Profile
 from ..util.jsonio import read_json
 from .base import Adapter, data_root, iter_json_files, record, rel_posix

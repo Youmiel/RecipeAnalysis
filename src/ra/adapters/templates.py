@@ -4,7 +4,7 @@
 `net.minecraft.data.Main --dev` 转成 `.snbt`；反编译源码树的同名副本 palette 被抹空，
 只作为退回路径。无论哪种来源，适配器读到的都是**文本** SNBT，不需要 NBT 解析器。
 
-SNBT 读取与 payload 归一见 `ra.mcshared.snbt`；本文件只负责来源选择、
+SNBT 读取与 payload 归一见 `datapack_canon.nbt` 与 `datapack_canon.pack.template`；本文件只负责来源选择、
 族级不可用登记与逐文件台账。
 """
 
@@ -13,7 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..facts import Fact, FactStore, LedgerStatus, Prov, Status
-from ..mcshared.snbt import SnbtError, normalize_template, parse_snbt, template_id_from_file
+from datapack_canon.nbt import SnbtError, parse_snbt
+from datapack_canon.pack.template import normalize_template, template_id_from_file
 from ..probe.profile import Profile
 from .base import Adapter, data_root, record, rel_posix
 
