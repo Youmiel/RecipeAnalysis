@@ -170,12 +170,18 @@ def derive_capabilities(
     requires_correct = set(result.levels)
 
     # 反向索引：方块 → 合格工具（只保留需要工具的那批方块）
+    #
+    # **三处都排序**：`allows` / `denies` 的值是 `set`，`&` 与 `-` 的结果也是
+    # `set`——迭代顺序随 `PYTHONHASHSEED` 变。不排序时 `harvestable` 的插入
+    # 顺序每次不同，`capabilities` 跟着不同，`harvest_rules()` 产出的规则顺序
+    # 就变了（实测同代码连跑两次 `graph.json` 两个哈希，差 3 条 pickaxe 规则）。
+    # 这是**集合语义**，顺序无意义，所以取排序顺序而不是插入顺序。
     harvestable: dict[str, set[str]] = defaultdict(set)
-    for item, allow in allows.items():
-        for block in (allow - denies[item]) & requires_correct:
+    for item, allow in sorted(allows.items()):
+        for block in sorted((allow - denies[item]) & requires_correct):
             harvestable[block].add(item)
 
-    for block, tools in harvestable.items():
+    for block, tools in sorted(harvestable.items()):
         # 只留「最弱」的一档：拒绝集最大者。拒绝集相同即互为等价，都保留。
         widest = max(len(denies[item]) for item in tools)
         weakest = sorted(
