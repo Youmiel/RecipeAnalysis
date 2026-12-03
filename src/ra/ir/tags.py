@@ -16,63 +16,28 @@
 
 from __future__ import annotations
 
+from datapack_canon.pack.tag import TagTable, normalize_row
+
 from ..facts import Fact
 
 
 class TagMembers:
-    """`{注册表 → {标签 → 成员集合}}`，成员已递归展开。"""
+    """`{注册表 → {标签 → 成员集合}}`，成员已递归展开。
+
+    归一与展开在 `datapack_canon.pack.tag.TagTable`；`members` 返回展开后的集合。
+    """
 
     def __init__(self, tag_facts: list[Fact]) -> None:
-        direct: dict[str, dict[str, list[str]]] = {}
-        for fact in tag_facts:
-            payload = fact.payload
-            registry = payload.get("registry")
-            tag_id = payload.get("tag")
-            if not isinstance(registry, str) or not isinstance(tag_id, str):
-                continue
-            members: list[str] = []
-            for member in payload.get("values") or []:
-                ident = member if isinstance(member, str) else None
-                if ident is None and isinstance(member, dict):
-                    ident = member.get("id")
-                if isinstance(ident, str):
-                    # 老格式的 `#` 前缀：适配器通常已剥掉，这里兜底
-                    members.append(ident.lstrip("#"))
-            for ident in payload.get("nested") or []:
-                if isinstance(ident, str):
-                    members.append(ident)
-            direct.setdefault(registry, {})[tag_id] = members
-
-        self._resolved: dict[str, dict[str, set[str]]] = {}
-        for registry, table in direct.items():
-            cache: dict[str, set[str]] = {}
-
-            def walk(tag_id: str, seen: frozenset[str], *, _table=table, _cache=cache) -> set[str]:
-                if tag_id in _cache:
-                    return _cache[tag_id]
-                if tag_id in seen:
-                    return set()
-                out: set[str] = set()
-                for member in _table.get(tag_id, ()):
-                    # 成员本身也是本注册表里的标签 → 递归；否则当条目
-                    if member in _table:
-                        out |= walk(member, seen | {tag_id})
-                    else:
-                        out.add(member)
-                _cache[tag_id] = out
-                return out
-
-            self._resolved[registry] = {tag_id: walk(tag_id, frozenset()) for tag_id in table}
+        rows = [
+            row
+            for row in (normalize_row(fact.payload) for fact in tag_facts)
+            if row is not None
+        ]
+        self._table = TagTable(rows)
 
     def members(self, registry: str, tag_id: str) -> set[str]:
         """`registry` 可带命名空间。标签不存在时返回空集合。"""
-        table = self._resolved.get(registry) or self._resolved.get(
-            registry.split(":", 1)[-1], {}
-        )
-        return set(table.get(tag_id, set()))
+        return set(self._table.expand(registry, tag_id))
 
     def has(self, registry: str, tag_id: str) -> bool:
-        table = self._resolved.get(registry) or self._resolved.get(
-            registry.split(":", 1)[-1], {}
-        )
-        return tag_id in table
+        return self._table.has(registry, tag_id)

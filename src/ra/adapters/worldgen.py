@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from datapack_canon.util.ident import local_id
+
 from ..facts import Fact, FactStore, LedgerStatus, Prov, Status
 from ..probe.profile import Profile
 from ..util.jsonio import read_json
@@ -562,7 +564,7 @@ def _tag_name(value: str) -> str:
 def _local(ident: object) -> str | None:
     if not isinstance(ident, str):
         return None
-    return ident.split(":", 1)[-1]
+    return local_id(ident)
 
 
 def _kind_of(sub: str) -> str:

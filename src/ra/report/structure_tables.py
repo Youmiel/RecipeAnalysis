@@ -38,6 +38,8 @@
 
 from __future__ import annotations
 
+from datapack_canon.util.ident import local_id
+
 from ..facts import Fact, FactStore
 
 # 产物文件名与表名一致。
@@ -80,7 +82,7 @@ def ident_of(raw: object, kind: str | None) -> str | None:
 
 def _local(ident: str) -> str:
     """`minecraft:village/plains/town_centers` → `village/plains/town_centers`。"""
-    return ident.split(":", 1)[-1]
+    return local_id(ident)
 
 
 def _phase(value: str) -> tuple[str, str | None]:
@@ -298,7 +300,7 @@ def build_structure_tables(store: FactStore) -> dict[str, list[dict]]:
 
 def _local_name(value: str) -> str:
     """`minecraft:ocean_monument` → `ocean_monument`。两侧命名空间写法不一致时靠它对齐。"""
-    return value.split(":", 1)[-1]
+    return local_id(value)
 
 
 def _code_container_rows(

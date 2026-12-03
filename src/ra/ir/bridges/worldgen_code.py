@@ -46,6 +46,8 @@ from __future__ import annotations
 
 from collections import Counter
 
+from datapack_canon.util.ident import local_id
+
 from ...facts import Fact
 from ..nodes import Rule, node
 
@@ -57,7 +59,7 @@ def _local(ident: object) -> str | None:
     """`minecraft:sculk_patch` → `sculk_patch`。事实里的类型引用是短名。"""
     if not isinstance(value := ident, str) or not value:
         return None
-    return value.split(":", 1)[-1]
+    return local_id(value)
 
 
 def worldgen_code_rules(
@@ -77,7 +79,7 @@ def worldgen_code_rules(
     rules: list[Rule] = []
 
     # 键统一成短名，供与 references 的 id 比较
-    wanted = {key.split(":", 1)[-1]: key for key in mapping}
+    wanted = {local_id(key): key for key in mapping}
 
     # 先按类型归并：同一个特征类型可能有多个 feature 文件
     # （`sculk_patch_deep_dark` 与 `sculk_patch_ancient_city` 同类型）。

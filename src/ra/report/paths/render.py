@@ -43,9 +43,10 @@ from dataclasses import dataclass
 from html import escape as html_escape
 from pathlib import Path
 
+from datapack_canon.render.dot import build_dot, graphviz_available
+
 from .graph import PathGraph
 from .options import PathOptions
-from .style import DEFAULT_EDGE_COLOR, FILL, TARGET_BORDER, TARGET_FILL, short
 from .summary import fold_notes
 
 
@@ -73,144 +74,6 @@ class RenderResult:
     isomorphic_rules: int
     absorbed_members: int
     collapsed_tables: int
-
-
-def graphviz_available() -> bool:
-    """`dot` 在不在 PATH 上。缺失是最常见的环境问题，先单独判。"""
-    try:
-        subprocess.run(["dot", "-V"], check=True, capture_output=True)
-    except (OSError, subprocess.CalledProcessError):
-        return False
-    return True
-
-
-def build_dot(graph: PathGraph, options: PathOptions) -> str:
-    """`PathGraph` → DOT 文本。
-
-    不写图内标题。参数与计数由 HTML 的文字区承担：图内标题在放大的图里会
-    跟着缩成一条细线，而它恰恰是最需要看清的部分。
-    """
-    lines = [
-        "digraph sources {",
-        f"  rankdir={options.rankdir};",
-        "  nodesep=0.20; ranksep=0.60;",
-        "  bgcolor=white;",
-        '  node [shape=box, style="filled,rounded", fontname="Microsoft YaHei",'
-        ' fontsize=11, penwidth=0.8, margin="0.12,0.05"];',
-        '  edge [fontname="Microsoft YaHei", fontsize=9, arrowsize=0.6, penwidth=1.2];',
-    ]
-
-    for key, info in graph.nodes.items():
-        sort = info.get("sort", "item")
-
-        if sort == "rule":
-            # 规则节点用菱形：它代表「一条规则的全部前置」这个 AND 组。
-            # 标签常有两三行（类别 / 工具 / 附魔），而菱形的文字矩形必须完全
-            # 内切于斜边，所以 margin 要比其它节点大得多，否则文字会压到斜线上。
-            lines.append(
-                f'  "{key}" [shape=diamond, fillcolor="{FILL["rule"]}",'
-                f' color="#94a3b8", label="{info["label"]}", fontsize=9,'
-                f' margin="0.20,0.10", fontcolor="#334155",'
-                f' tooltip="{_attr(info["tooltip"])}"];'
-            )
-            continue
-
-        if sort == "group":
-            # 聚合组用 folder：一个节点代表 N 条同类来源
-            lines.append(
-                f'  "{key}" [shape=folder, style="filled",'
-                f' fillcolor="{FILL["group"]}", color="#6366f1",'
-                f' fontcolor="#3730a3", fontsize=10, label="{info["label"]}",'
-                f' tooltip="{_attr(info["tooltip"])}"];'
-            )
-            continue
-
-        if sort == "bucket":
-            # 叶子桶用 folder 但换色：它代表「同一类来源的 N 条并列记录」，
-            # 不是「N 条同类规则」
-            lines.append(
-                f'  "{key}" [shape=folder, style="filled",'
-                f' fillcolor="{FILL["bucket"]}", color="#94a3b8",'
-                f' fontcolor="#334155", fontsize=10, label="{info["label"]}",'
-                f' tooltip="{_attr(info["tooltip"])}"];'
-            )
-            continue
-
-        if sort == "omitted":
-            lines.append(
-                f'  "{key}" [shape=note, style="dashed,filled",'
-                f' fillcolor="{FILL["omitted"]}", color="#fb923c",'
-                f' fontcolor="#9a3412", label="{info["label"]}"];'
-            )
-            continue
-
-        if sort == "blocked":
-            # 走不通的途径：红虚线便签。它不是来源，是「这里还有别的路」的提示
-            lines.append(
-                f'  "{key}" [shape=note, style="dashed,filled",'
-                f' fillcolor="#fef2f2", color="#dc2626",'
-                f' fontcolor="#991b1b", fontsize=9, label="{info["label"]}",'
-                f' tooltip="{_attr(info["tooltip"])}"];'
-            )
-            continue
-
-        # 用 dict 而不是 list：目标高亮要覆盖 root / leaf / cut 的样式，
-        # list 里重复的属性键虽然 Graphviz 也认（取最后一次），但 `.dot`
-        # 是给人读的，同一个属性出现两次会让人怀疑哪一个是生效的。
-        attrs: dict[str, str] = {
-            "label": f'"{info.get("label") or short(key)}"',
-            "fillcolor": f'"{FILL.get(sort, "#f8fafc")}"',
-            "tooltip": f'"{_attr(key)}"',
-        }
-        if sort == "template":
-            attrs["shape"] = "note"
-        if info.get("root"):
-            attrs.update(shape="ellipse", penwidth="1.8", color='"#334155"')
-        if info.get("leaf"):
-            attrs["color"] = '"#0f766e"'
-        if info.get("cut"):
-            attrs.update(style='"dashed,filled"', color='"#94a3b8"')
-        if key == graph.target:
-            # 目标最后写，压过上面的 root / leaf / cut。目标同时是起点或
-            # 叶子时，「这是本图的主角」比「它是哪种节点」更该被看见。
-            #
-            # 加粗 + 双层边框 + 换色，三个通道一起标：只换色的话，色觉差异
-            # 与黑白打印两种情况都区分不出来。
-            attrs.update(
-                fillcolor=f'"{TARGET_FILL}"',
-                color=f'"{TARGET_BORDER}"',
-                penwidth="2.4",
-                peripheries="2",
-                fontsize="13",
-                fontcolor='"#78350f"',
-            )
-        lines.append(
-            f'  "{key}" [{", ".join(f"{k}={v}" for k, v in attrs.items())}];'
-        )
-
-    for (source, target, tag), (label, tooltip) in sorted(graph.edges.items()):
-        color = graph.edge_colors.get((source, target, tag), DEFAULT_EDGE_COLOR)
-        extra = ""
-        if (source, target, tag) in graph.dashed:
-            extra = ", style=dashed, arrowhead=none"
-        elif (source, target, tag) in graph.condition_edges:
-            # 条件是 AND 的一员，箭头保留；虚线 + 独立颜色表示「它不给东西」
-            extra = ", style=dashed"
-        if label == "（环）":
-            # 环边是结构事实（合成 ↔ 分解），不是获取途径，画弱一点
-            extra = ", style=dashed"
-        lines.append(
-            f'  "{source}" -> "{target}" [label="{label}", color="{color}",'
-            f' fontcolor="{color}", tooltip="{_attr(tooltip)}"{extra}];'
-        )
-
-    lines.append("}")
-    return "\n".join(lines) + "\n"
-
-
-def _attr(text: str) -> str:
-    """DOT 属性值转义。双引号会提前结束属性，换行在 DOT 里必须是 `\\n`。"""
-    return text.replace('"', "'").replace("\n", "\\n")
 
 
 _LEGEND = """
